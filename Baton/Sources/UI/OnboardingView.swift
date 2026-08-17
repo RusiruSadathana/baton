@@ -27,14 +27,21 @@ struct OnboardingView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Baton").font(.largeTitle.bold())
-            Text("Three-finger trackpad gestures for music control.")
-                .foregroundStyle(.secondary)
-            Text("Windows laptops let you bind three-finger gestures to media keys. "
-                 + "macOS doesn't. That gap is the whole app.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+        HStack(alignment: .top, spacing: 16) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 72, height: 72)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Baton").font(.largeTitle.bold())
+                Text("Three-finger trackpad gestures for music control.")
+                    .foregroundStyle(.secondary)
+                Text("Windows laptops let you bind three-finger gestures to media keys. "
+                     + "macOS doesn't. That gap is the whole app.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
         }
     }
 

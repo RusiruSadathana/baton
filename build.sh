@@ -81,6 +81,14 @@ xcrun lipo -info "$APP/Contents/MacOS/$APP_NAME"
 cp Baton/Info.plist "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
+# The icon is committed rather than generated on every build, so a clean
+# checkout needs no extra step. Regenerate it with:  swift assets/make-icon.swift
+if [ -f Baton/Resources/AppIcon.icns ]; then
+	cp Baton/Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+else
+	echo "    note: Baton/Resources/AppIcon.icns is missing; building without an icon."
+fi
+
 # ---------------------------------------------------------------------------
 # Signing.
 #

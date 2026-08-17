@@ -49,4 +49,4 @@ release, and macOS keeps the old permission grant while still showing the
 checkbox as ticked. Repair Permissions fixes it in one click.
 
 
-Source, releases and issues: https://github.com/OWNER/baton
+Source, releases and issues: https://github.com/RusiruSadathana/baton

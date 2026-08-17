@@ -1,6 +1,11 @@
+<img src="assets/icon-512.png" alt="" width="128" align="left" hspace="16" vspace="4">
+
 # Baton
 
 **Three-finger trackpad gestures for music control on macOS.**
+
+<br clear="left">
+
 
 Windows Precision Touchpads let you bind three-finger gestures straight to media
 controls. macOS doesn't. Baton fills exactly that gap, and nothing else.
@@ -33,7 +38,7 @@ Baton lives in the menu bar, has no Dock icon, and asks for one permission.
 
 ## Installing
 
-1. Download the DMG from the [releases page](https://github.com/OWNER/baton/releases).
+1. Download the DMG from the [releases page](https://github.com/RusiruSadathana/baton/releases).
 2. Drag **Baton** onto **Applications**.
 3. Open it.
 
@@ -176,7 +181,7 @@ thing about every such app. Use the **Open Anyway** button in
 Preferences → **Advanced** has a diagnostics panel showing the event tap tier,
 the exact event mask in use, the touch stream state and a live finger count,
 plus a **Copy Diagnostics** button. Paste that into an
-[issue](https://github.com/OWNER/baton/issues).
+[issue](https://github.com/RusiruSadathana/baton/issues).
 
 ---
 
@@ -238,6 +243,16 @@ is not an error.
 Released DMGs are built by GitHub Actions from the tagged source
 ([`.github/workflows/release.yml`](.github/workflows/release.yml)), so a
 download can be checked against code you can read.
+
+### The icon
+
+`Baton/Resources/AppIcon.icns` is committed so a clean checkout builds without
+an extra step, but it is drawn in code rather than by hand — a conductor's baton
+with three motion streaks, one per finger. Regenerate it with:
+
+```bash
+swift assets/make-icon.swift
+```
 
 ### Layout
 

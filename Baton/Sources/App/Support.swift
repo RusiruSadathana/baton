@@ -1,12 +1,10 @@
 import Foundation
 
-/// The one place the repository is named.
-///
-/// CHANGE `owner` BEFORE THE FIRST RELEASE. Until it points at a repository
-/// that exists, the update check simply gets a 404 and stays quiet, which is
-/// the correct behaviour for an unreleased build.
+/// The one place the repository is named. Until the first release exists, the
+/// update check simply gets a 404 and stays quiet, which is the right
+/// behaviour for an unreleased build.
 enum Links {
-    private static let owner = "OWNER"
+    private static let owner = "RusiruSadathana"
     private static let repo  = "baton"
 
     static let repository = "https://github.com/\(owner)/\(repo)"
