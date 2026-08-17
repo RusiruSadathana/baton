@@ -49,15 +49,7 @@ jobs:
 
       - name: Check the event tap mask carries no keyboard types
         # A build that could observe keystrokes must not be publishable.
-        run: |
-          if grep -nE '\.keyDown|\.keyUp|\.flagsChanged|CGEventMask\.max' \
-               Baton/Sources/Actions/EventSuppressor.swift \
-             | grep -v 'containsKeyboardTypes' \
-             | grep -v '^\s*//' ; then
-            echo "::error::A keyboard event type appears outside the guard. Refusing to release."
-            exit 1
-          fi
-          echo "Event tap mask check passed."
+        run: ./scripts/check-event-mask.sh
 
       - name: Confirm the binary is universal
         run: lipo -info build/Baton.app/Contents/MacOS/Baton
