@@ -109,8 +109,10 @@ final class EventSuppressor {
 
     private(set) var tier: Tier?
     private var tapPort: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
     private var tapThread: Thread?
+    /// Written on the tap thread, read on the main thread during teardown.
+    private let loopLock = NSLock()
+    private var runLoopSource: CFRunLoopSource?
     private var tapRunLoop: CFRunLoop?
     private var reportedDisableCount: UInt64 = 0
     private var watchdog: Timer?
@@ -210,14 +212,17 @@ final class EventSuppressor {
         if let port = tapPort {
             CGEvent.tapEnable(tap: port, enable: false)
         }
-        if let loop = tapRunLoop {
-            CFRunLoopStop(loop)
-        }
-        if let source = runLoopSource, let loop = tapRunLoop {
-            CFRunLoopRemoveSource(loop, source, .commonModes)
-        }
+        loopLock.lock()
+        let loop = tapRunLoop
+        let source = runLoopSource
         runLoopSource = nil
         tapRunLoop = nil
+        loopLock.unlock()
+
+        if let loop {
+            if let source { CFRunLoopRemoveSource(loop, source, .commonModes) }
+            CFRunLoopStop(loop)
+        }
         tapThread = nil
         tapPort = nil
         activeTapPort = nil
@@ -243,8 +248,10 @@ final class EventSuppressor {
             let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
             CFRunLoopAddSource(loop, source, .commonModes)
             CGEvent.tapEnable(tap: port, enable: true)
+            self.loopLock.lock()
             self.runLoopSource = source
             self.tapRunLoop = loop
+            self.loopLock.unlock()
             CFRunLoopRun()
         }
         thread.name = "baton.eventtap"

@@ -34,6 +34,7 @@ final class BatonCore: ObservableObject {
     var onStateChange: (() -> Void)?
 
     private var pollTimer: Timer?
+    private var pollTick: UInt64 = 0
     private var cancellables = Set<AnyCancellable>()
 
     private init() {
@@ -92,12 +93,23 @@ final class BatonCore: ObservableObject {
         startPolling()
     }
 
-    func installTap() {
+    /// `quiet` suppresses the log line for the periodic retry, which would
+    /// otherwise print once every few seconds for as long as the user has not
+    /// granted Accessibility.
+    @discardableResult
+    func installTap(quiet: Bool = false) -> Bool {
         let created = suppressor.install()
-        Log.write("event tap installed: \(created), tier: \(suppressor.tier.map(String.init(describing:)) ?? "none")")
+        if !quiet || created != lastTapInstallSucceeded {
+            Log.write("event tap installed: \(created), tier: "
+                      + (suppressor.tier.map(String.init(describing:)) ?? "none"))
+        }
+        lastTapInstallSucceeded = created
         permissions.refresh(tapExists: suppressor.hasTap, tapAlive: suppressor.isAlive)
         onStateChange?()
+        return created
     }
+
+    private var lastTapInstallSucceeded: Bool?
 
     func shutdown() {
         Log.write("shutting down; restoring the system to how it was found")
@@ -127,12 +139,14 @@ final class BatonCore: ObservableObject {
                                      tapAlive: self.suppressor.isAlive)
             if self.permissions.state != before { self.onStateChange?() }
 
-            // A tap that exists but is dead, while macOS still claims we are
-            // trusted, is the stale-grant signature. Try one silent reinstall
-            // before bothering the user.
-            if self.permissions.state == .staleGrant && self.suppressor.hasTap && !self.suppressor.isAlive {
-                Log.write("tap is dead though we are trusted — attempting one reinstall")
-                self.installTap()
+            // Anything other than a live tap is worth retrying periodically:
+            // a tap that died, and a tap that was never created because
+            // Accessibility had not been granted yet. The retry is what lets
+            // Baton start working the moment permission is given, instead of
+            // sitting inert until the next launch.
+            self.pollTick &+= 1
+            if !self.suppressor.isAlive && self.pollTick % 5 == 0 {
+                self.installTap(quiet: true)
             }
             }
         }
