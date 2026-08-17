@@ -327,7 +327,8 @@ to set them:
 With them set, the release is signed with the same identity every time, so users
 keep their Accessibility grant across updates. Without them the release is
 ad-hoc signed and still works — users simply re-grant after each update.
-`./scripts/make-signing-cert.sh` prints both values. The certificate is imported
+`./scripts/make-signing-cert.sh` creates the certificate and
+`./scripts/set-ci-secrets.sh` uploads it to the repository without printing it. The certificate is imported
 into a temporary keychain that is deleted at the end of the run, whether or not
 the build succeeded, and the resulting designated requirement is printed into
 the build log so a release carrying an unexpected identity is visible.
