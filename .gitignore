@@ -1,0 +1,6 @@
+build/
+*.dmg
+.DS_Store
+*.xcuserstate
+xcuserdata/
+.swiftpm/
