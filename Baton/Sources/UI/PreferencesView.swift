@@ -191,7 +191,7 @@ private struct SystemTab: View {
         let summary = core.summary
         GroupBox {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: summary.symbolName)
+                Image(systemName: summary.icon.symbolName)
                     .foregroundStyle(summary.isProblem ? Color.orange : Color.accentColor)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(summary.title).font(.headline)

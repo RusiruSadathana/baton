@@ -157,8 +157,25 @@ final class BatonCore: ObservableObject {
 
     // MARK: - Menu bar summary
 
+    /// What the status item draws. The baton mark is the app's own, so it is
+    /// used for the states where Baton is simply doing its job. Anything the
+    /// user has to act on deliberately switches to a system symbol, because a
+    /// warning triangle is recognized instantly and a stylised baton is not.
+    enum StatusIcon: Equatable {
+        case baton
+        case symbol(String)
+
+        /// System symbol equivalent, for the places that render a plain symbol.
+        var symbolName: String {
+            switch self {
+            case .baton: return "music.note"
+            case .symbol(let name): return name
+            }
+        }
+    }
+
     struct Summary {
-        var symbolName: String
+        var icon: StatusIcon
         var title: String
         var detail: String
         var isProblem: Bool
@@ -166,19 +183,22 @@ final class BatonCore: ObservableObject {
 
     var summary: Summary {
         if isPaused {
-            return Summary(symbolName: "pause.circle",
+            // Dimmed rather than a different glyph: Baton is installed and
+            // healthy, it is just not listening. The menu and the tooltip say
+            // so in words.
+            return Summary(icon: .baton,
                            title: "Gestures paused",
                            detail: "Baton is not acting on anything.",
                            isProblem: false)
         }
         switch permissions.state {
         case .denied:
-            return Summary(symbolName: "exclamationmark.triangle",
+            return Summary(icon: .symbol("exclamationmark.triangle"),
                            title: "Accessibility permission needed",
                            detail: "Baton cannot read gestures or send media keys without it.",
                            isProblem: true)
         case .staleGrant:
-            return Summary(symbolName: "exclamationmark.triangle",
+            return Summary(icon: .symbol("exclamationmark.triangle"),
                            title: "Permission needs repairing",
                            detail: "macOS shows the checkbox as ticked, but the grant is stale.",
                            isProblem: true)
@@ -187,39 +207,39 @@ final class BatonCore: ObservableObject {
         }
         switch touchStatus {
         case .unsupported(let message):
-            return Summary(symbolName: "exclamationmark.triangle",
+            return Summary(icon: .symbol("exclamationmark.triangle"),
                            title: "Trackpad unavailable",
                            detail: message,
                            isProblem: true)
         case .layoutMismatch:
-            return Summary(symbolName: "exclamationmark.triangle",
+            return Summary(icon: .symbol("exclamationmark.triangle"),
                            title: "Baton can't read this trackpad on this macOS version",
                            detail: "The touch data did not look like anything Baton understands, "
                                  + "so it stopped rather than act on it.",
                            isProblem: true)
         case .noDevice:
-            return Summary(symbolName: "exclamationmark.triangle",
+            return Summary(icon: .symbol("exclamationmark.triangle"),
                            title: "No trackpad found",
                            detail: "Baton needs a built-in trackpad or a Magic Trackpad.",
                            isProblem: true)
         case .stopped:
-            return Summary(symbolName: "exclamationmark.triangle",
+            return Summary(icon: .symbol("exclamationmark.triangle"),
                            title: "Not running",
                            detail: "The touch stream is stopped.",
                            isProblem: true)
         case .validating:
-            return Summary(symbolName: "hand.point.up.left",
+            return Summary(icon: .symbol("hand.point.up.left"),
                            title: "Checking the trackpad…",
                            detail: "Rest three fingers on the trackpad to finish the check.",
                            isProblem: false)
         case .running:
             if systemCheck.hasBlockingProblem {
-                return Summary(symbolName: "exclamationmark.triangle",
+                return Summary(icon: .symbol("exclamationmark.triangle"),
                                title: "A macOS setting is blocking Baton",
                                detail: systemCheck.blockingItems.first?.title ?? "",
                                isProblem: true)
             }
-            return Summary(symbolName: "music.note",
+            return Summary(icon: .baton,
                            title: "Baton is running",
                            detail: "Three-finger gestures are active.",
                            isProblem: false)

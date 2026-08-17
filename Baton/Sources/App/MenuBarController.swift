@@ -20,12 +20,22 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     func refresh() {
         let summary = core.summary
-        if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: summary.symbolName,
-                                   accessibilityDescription: summary.title)
-            button.image?.isTemplate = true
-            button.toolTip = "Baton — \(summary.title)"
+        guard let button = statusItem.button else { return }
+
+        switch summary.icon {
+        case .baton:
+            let glyph = BatonGlyph.menuBarImage()
+            glyph.accessibilityDescription = summary.title
+            button.image = glyph
+        case .symbol(let name):
+            let image = NSImage(systemSymbolName: name, accessibilityDescription: summary.title)
+            image?.isTemplate = true
+            button.image = image
         }
+        // Paused keeps the baton, dimmed: the app is installed and fine, it is
+        // just not listening, and a different glyph would overstate that.
+        button.alphaValue = core.isPaused ? 0.45 : 1.0
+        button.toolTip = "Baton — \(summary.title)"
     }
 
     // MARK: - Menu
