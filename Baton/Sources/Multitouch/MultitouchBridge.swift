@@ -72,12 +72,18 @@ final class MultitouchBridge {
                   + "unregister \(unregisterCallback == nil ? "unavailable" : "available")")
     }
 
+    /// The device array returned by the framework owns the device handles it
+    /// contains. Releasing it leaves every handle we copied out dangling — and
+    /// a dangling device registers a callback that is never called, which looks
+    /// exactly like a trackpad that emits nothing. So the array is held for as
+    /// long as the handles are in use.
+    private var retainedDeviceList: CFMutableArray?
+
     /// Every attached multitouch device, or just the built-in one if the list
     /// symbol was not available.
     func allDevices() -> [BatonDeviceRef] {
-        // MTDeviceCreateList follows the Create rule, so the array comes back
-        // owned and must be released once we have copied the handles out.
         if let createList = createDeviceList, let list = createList()?.takeRetainedValue() {
+            retainedDeviceList = list
             let count = CFArrayGetCount(list)
             var devices: [BatonDeviceRef] = []
             devices.reserveCapacity(count)
@@ -90,5 +96,16 @@ final class MultitouchBridge {
         }
         if let device = createDefaultDevice() { return [device] }
         return []
+    }
+
+    /// How many devices are attached right now, without disturbing the handles
+    /// currently registered. Used by the reconcile timer that notices a Magic
+    /// Trackpad being paired or unpaired mid-session.
+    func deviceCount() -> Int {
+        guard let createList = createDeviceList,
+              let list = createList()?.takeRetainedValue() else {
+            return retainedDeviceList.map { CFArrayGetCount($0) } ?? 1
+        }
+        return CFArrayGetCount(list)
     }
 }

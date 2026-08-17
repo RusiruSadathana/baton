@@ -88,16 +88,28 @@ final class TouchStream {
     private static let plausibleCoordinate = -0.05...1.05
     private static let plausibleContactCount = 0...16
 
-    /// Test hook. `BATON_FORCE_BAD_STRIDE=1` reads contacts at a deliberately
-    /// wrong stride so the guard can be exercised on a healthy machine — see
+    private let contactStride = MemoryLayout<BatonContact>.stride
+
+    /// Test hook. `BATON_FORCE_BAD_STRIDE=1` makes Baton read the frame with a
+    /// deliberately wrong layout — as if the struct had gained a field at the
+    /// top — so the guard can be exercised on a healthy machine. See
     /// "Verifying the layout guard" in the README.
-    private let contactStride: Int = {
-        let real = MemoryLayout<BatonContact>.stride
-        if ProcessInfo.processInfo.environment["BATON_FORCE_BAD_STRIDE"] == "1" {
-            Log.write("BATON_FORCE_BAD_STRIDE set — reading contacts at a wrong stride on purpose")
-            return real + 4
-        }
-        return real
+    ///
+    /// The misreading is done out of a scratch buffer Baton owns rather than
+    /// off the framework's own, because the whole point is to prove the guard
+    /// catches a bad layout *without* crashing, and reading a real buffer at
+    /// the wrong stride would run off the end of it.
+    private let forceLayoutMismatch =
+        ProcessInfo.processInfo.environment["BATON_FORCE_BAD_STRIDE"] == "1"
+    private static let scratchCapacity = 2048
+    private lazy var scratch: UnsafeMutableRawPointer? = {
+        guard forceLayoutMismatch else { return nil }
+        Log.write("BATON_FORCE_BAD_STRIDE set — misreading the contact layout on purpose")
+        let buffer = UnsafeMutableRawPointer.allocate(
+            byteCount: TouchStream.scratchCapacity, alignment: 16)
+        buffer.initializeMemory(as: UInt8.self, repeating: 0,
+                                count: TouchStream.scratchCapacity)
+        return buffer
     }()
 
     // --- Diagnostics surfaced in Preferences ---
@@ -194,7 +206,7 @@ final class TouchStream {
         let timer = Timer(timeInterval: 3.0, repeats: true) { [weak self] _ in
             guard let self, let bridge = self.bridge else { return }
             guard self.validation != .invalid else { return }
-            let current = bridge.allDevices().count
+            let current = bridge.deviceCount()
             if current != self.devices.count {
                 self.restart(reason: "trackpad count changed \(self.devices.count) -> \(current)")
             }
@@ -218,12 +230,20 @@ final class TouchStream {
         var sumY = 0.0
 
         if frameIsClean, count > 0, let base = contacts {
-            let raw = UnsafeRawPointer(base)
+            var raw = UnsafeRawPointer(base)
+            var skew = 0
+            if forceLayoutMismatch, let scratch {
+                let copied = min(count * contactStride, TouchStream.scratchCapacity - 64)
+                scratch.copyMemory(from: base, byteCount: copied)
+                raw = UnsafeRawPointer(scratch)
+                skew = 4
+            }
             for index in 0..<count {
                 // Read through a raw pointer at an explicit stride so the
                 // layout guard can be exercised with a deliberately wrong one.
-                let contact = raw.load(fromByteOffset: index * contactStride,
-                                       as: BatonContact.self)
+                // Unaligned because the test hook shifts the base by four bytes.
+                let contact = raw.loadUnaligned(fromByteOffset: skew + index * contactStride,
+                                                as: BatonContact.self)
                 let x = Double(contact.normalized.position.x)
                 let y = Double(contact.normalized.position.y)
 
