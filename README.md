@@ -166,6 +166,44 @@ reuses the same stale entry.
 
 ---
 
+## Uninstalling
+
+Baton keeps almost nothing outside its own bundle, but two things do live
+elsewhere and are worth removing deliberately.
+
+1. **Turn off "Launch Baton at login"** in Preferences → Advanced, *before*
+   deleting the app. macOS records login items separately from the app itself,
+   and the only supported way to withdraw one is from inside the app that
+   registered it. Delete the app first and you are left with an entry in
+   System Settings → General → Login Items pointing at something that no longer
+   exists.
+2. **Quit Baton** from the menu bar.
+3. **Drag Baton.app to the Trash.**
+4. **Remove its preferences** (bindings and tuning; a few hundred bytes of
+   JSON):
+
+   ```bash
+   rm -rf ~/Library/Application\ Support/Baton
+   rm -rf ~/Library/Caches/com.baton.Baton ~/Library/HTTPStorages/com.baton.Baton
+   ```
+
+5. **Forget the Accessibility grant**, so macOS is not still holding a
+   permission for an app you removed:
+
+   ```bash
+   tccutil reset Accessibility com.baton.Baton
+   ```
+
+   The row may linger in System Settings until you remove it with the **−**
+   button; the grant itself is already gone.
+
+Nothing else is left. Baton never wrote to your trackpad or Dock settings, so
+there is nothing to put back — whatever you changed under System Settings →
+Trackpad is yours to change back if you want the native three-finger gestures
+returned.
+
+---
+
 ## Troubleshooting
 
 ### 1. Gestures stopped working after I updated Baton
