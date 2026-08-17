@@ -1,0 +1,94 @@
+name: Release
+
+# Tagged source in, DMG out, with nothing in between that isn't in this repo.
+# Building the released binary in CI from a tag is deliberate: it lets anyone
+# who is suspicious of an app that asks for Accessibility check that the
+# download corresponds to code they can read.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to build (e.g. v0.1.0)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: version
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Stamp the version into Info.plist
+        run: |
+          /usr/libexec/PlistBuddy -c \
+            "Set :CFBundleShortVersionString ${{ steps.version.outputs.version }}" \
+            Baton/Info.plist
+          /usr/libexec/PlistBuddy -c \
+            "Set :CFBundleVersion ${{ github.run_number }}" \
+            Baton/Info.plist
+
+      - name: Build the app and DMG
+        run: ./build.sh --dmg
+
+      - name: Check the event tap mask carries no keyboard types
+        # A build that could observe keystrokes must not be publishable.
+        run: |
+          if grep -nE '\.keyDown|\.keyUp|\.flagsChanged|CGEventMask\.max' \
+               Baton/Sources/Actions/EventSuppressor.swift \
+             | grep -v 'containsKeyboardTypes' \
+             | grep -v '^\s*//' ; then
+            echo "::error::A keyboard event type appears outside the guard. Refusing to release."
+            exit 1
+          fi
+          echo "Event tap mask check passed."
+
+      - name: Confirm the binary is universal
+        run: lipo -info build/Baton.app/Contents/MacOS/Baton
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Baton ${{ steps.version.outputs.version }}
+          files: build/Baton-${{ steps.version.outputs.version }}.dmg
+          body: |
+            ## Baton ${{ steps.version.outputs.version }}
+
+            Three-finger trackpad gestures for music control on macOS.
+
+            **After updating, if gestures stop responding, open Baton's menu and choose Repair Permissions.**
+            Baton is ad-hoc signed, so every release has a different code signature and macOS
+            keeps the old Accessibility grant while still showing the checkbox as ticked.
+            Repair Permissions fixes it in one click.
+
+            ### Installing
+
+            Download the DMG, drag Baton to Applications, and open it. The first launch will be
+            blocked by Gatekeeper, because this build is not notarized — that is expected and the
+            app is not damaged. Open System Settings → Privacy & Security, find the line about
+            Baton, and click **Open Anyway**. On older systems, `xattr -cr /Applications/Baton.app`
+            does the same job.
+
+            Baton asks for Accessibility and nothing else.
+
+            ### Verifying this build
+
+            This DMG was built by GitHub Actions from the tagged source in this repository —
+            see `.github/workflows/release.yml`.

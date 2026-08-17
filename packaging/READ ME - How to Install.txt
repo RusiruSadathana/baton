@@ -1,0 +1,52 @@
+Installing Baton
+================
+
+1. Drag Baton.app onto the Applications folder in this window.
+2. Open Applications and double-click Baton.
+
+
+"macOS cannot verify that this app is free from malware"
+--------------------------------------------------------
+
+You will probably see this the first time, and it is expected. Baton has no
+paid Apple Developer certificate behind it, so it is signed with a plain
+ad-hoc signature and Apple has not notarized it. macOS shows the same warning
+for every app in that situation, whatever the app actually does.
+
+Nothing is damaged, and nothing has gone wrong.
+
+To open it:
+
+  1. Try to open Baton once and dismiss the warning.
+  2. Open System Settings -> Privacy & Security.
+  3. Scroll down. There will be a line about Baton being blocked, with an
+     "Open Anyway" button next to it. Click it.
+  4. Confirm, and Baton opens. You only have to do this once.
+
+On older versions of macOS, or if the "Open Anyway" button never appears, open
+Terminal and run:
+
+    xattr -cr /Applications/Baton.app
+
+then open Baton normally.
+
+
+Accessibility
+-------------
+
+Baton will ask for Accessibility access on first launch. It needs it to notice
+three-finger gestures and to send media keys. That is the only permission it
+asks for: no Input Monitoring, no Screen Recording, no Full Disk Access, no
+Apple Events.
+
+
+After updating Baton
+--------------------
+
+If gestures stop responding after you install a new version, open Baton's menu
+and choose Repair Permissions. Ad-hoc signed apps get a new identity with every
+release, and macOS keeps the old permission grant while still showing the
+checkbox as ticked. Repair Permissions fixes it in one click.
+
+
+Source, releases and issues: https://github.com/baton-app/baton
