@@ -120,10 +120,24 @@ fi
 # ---------------------------------------------------------------------------
 SIGN_TIER=""
 IDENTITY=""
-KEYCHAIN_ARGS=()
-[ -n "${BATON_SIGN_KEYCHAIN:-}" ] && KEYCHAIN_ARGS=(--keychain "$BATON_SIGN_KEYCHAIN")
-
 STABLE_CERT_NAME="${BATON_CERT_NAME:-Baton Self-Signed}"
+
+# Signs $APP with $IDENTITY, passing through any extra flags. Written as a
+# function with two explicit branches rather than an array of optional
+# arguments because macOS still ships bash 3.2, where expanding an empty array
+# under `set -u` is an error rather than nothing.
+sign_app() {
+	if [ -n "${BATON_SIGN_KEYCHAIN:-}" ]; then
+		codesign --force --deep \
+			--entitlements Baton/Baton.entitlements \
+			--keychain "$BATON_SIGN_KEYCHAIN" \
+			"$@" --sign "$IDENTITY" "$APP"
+	else
+		codesign --force --deep \
+			--entitlements Baton/Baton.entitlements \
+			"$@" --sign "$IDENTITY" "$APP"
+	fi
+}
 DEV_ID=$(security find-identity -v -p codesigning 2>/dev/null \
 	| grep "Developer ID Application" | head -n1 | awk -F'"' '{print $2}' || true)
 
@@ -144,17 +158,13 @@ fi
 case "$SIGN_TIER" in
 	developer-id)
 		echo "==> Signing with Developer ID: $IDENTITY"
-		codesign --force --deep --options runtime --timestamp \
-			--entitlements Baton/Baton.entitlements \
-			"${KEYCHAIN_ARGS[@]}" --sign "$IDENTITY" "$APP"
+		sign_app --options runtime --timestamp
 		;;
 	explicit|stable)
 		echo "==> Signing with stable identity: $IDENTITY"
 		# No hardened runtime and no timestamp: the runtime hardening is only
 		# meaningful alongside notarization, and the timestamp server is Apple's.
-		codesign --force --deep --timestamp=none \
-			--entitlements Baton/Baton.entitlements \
-			"${KEYCHAIN_ARGS[@]}" --sign "$IDENTITY" "$APP"
+		sign_app --timestamp=none
 		;;
 	*)
 		echo "==> No signing certificate found; signing ad-hoc."
