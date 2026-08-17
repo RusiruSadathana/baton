@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  Baton is not sandboxed. It cannot be: it opens a system private
+	  framework by path to read raw touch data, and it installs a session
+	  event tap. Both are unavailable inside the App Sandbox.
+
+	  Nothing else is requested. In particular there is no entitlement here
+	  for Apple Events / automation, and none is needed — media control is
+	  done by posting the same system-defined events a hardware media key
+	  sends, not by scripting any music application.
+	-->
+	<key>com.apple.security.app-sandbox</key>
+	<false/>
+</dict>
+</plist>
