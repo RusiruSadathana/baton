@@ -112,10 +112,6 @@ final class TouchStream {
         return buffer
     }()
 
-    // --- Diagnostics surfaced in Preferences ---
-    private(set) var framesSeen: UInt64 = 0
-    private(set) var lastContactCount: Int = 0
-
     // MARK: - Lifecycle
 
     func start() {
@@ -289,9 +285,6 @@ final class TouchStream {
             // noise, not as a layout problem: drop it and carry on.
             return
         }
-
-        framesSeen &+= 1
-        lastContactCount = touching
 
         // Suppression must be armed the instant the third finger lands, long
         // before any swipe is recognized.

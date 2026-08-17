@@ -278,6 +278,23 @@ acted on.
 `BATON_DEBUG=1` on its own turns on verbose logging to stdout, including which
 event tap tier was created.
 
+### Verifying the mask ladder
+
+Requesting the undocumented gesture event types reportedly makes
+`CGEvent.tapCreate` return nil, silently, on some macOS versions — which would
+make suppression fail entirely with no error. So Baton tries three masks in
+order and stops at the first that works, and reports which one it got in
+Preferences → Advanced. To exercise the fallbacks on a machine where the first
+tier works:
+
+```bash
+BATON_FORCE_TAP_TIER=2 BATON_DEBUG=1 ./build/Baton.app/Contents/MacOS/Baton
+BATON_FORCE_TAP_TIER=3 BATON_DEBUG=1 ./build/Baton.app/Contents/MacOS/Baton
+```
+
+Suppression should behave the same at each tier. None of the three masks
+contains a keyboard event type, and `scripts/check-event-mask.sh` enforces that.
+
 ---
 
 ## Scope

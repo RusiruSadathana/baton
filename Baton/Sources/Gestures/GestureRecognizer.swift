@@ -30,9 +30,6 @@ final class GestureRecognizer {
     /// Called on the touch thread for every recognized gesture. For volume it
     /// fires repeatedly during a single swipe, by design.
     var onGesture: ((Gesture) -> Void)?
-    /// Called once when a gesture finishes without producing anything, so the
-    /// permission watchdog can notice a tap that went nowhere.
-    var onGestureEnded: (() -> Void)?
 
     /// Volume steps are emitted from a moving finger, so they need a floor to
     /// stay smooth without flooding the event system. This is deliberately not
@@ -82,16 +79,6 @@ final class GestureRecognizer {
     private var lastVolumeTime = 0.0
     private var lastDiscreteTime = 0.0
     private var lowCountSince = 0.0
-
-    /// Last thing recognized, for the diagnostics panel. Diagnostics only.
-    private(set) var lastRecognized: Gesture?
-
-    func reset() {
-        isTracking = false
-        axis = nil
-        blockedUntilRelease = false
-        BatonSetFingerCount(0)
-    }
 
     func process(_ frame: TouchFrame) {
         let now = Double(BatonNowNanos()) / 1_000_000_000.0
@@ -223,19 +210,16 @@ final class GestureRecognizer {
             fireDiscrete(.tap, at: now, tuning: t)
             return
         }
-        onGestureEnded?()
     }
 
     private func fireDiscrete(_ gesture: Gesture, at now: Double, tuning t: Tuning) {
         guard now - lastDiscreteTime >= t.skipDebounce else { return }
         lastDiscreteTime = now
-        lastRecognized = gesture
         onGesture?(gesture)
     }
 
     private func fireVolume(_ gesture: Gesture, at now: Double) {
         lastVolumeTime = now
-        lastRecognized = gesture
         onGesture?(gesture)
     }
 }

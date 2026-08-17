@@ -181,7 +181,17 @@ final class EventSuppressor {
     func install(quiet: Bool = false) -> Bool {
         uninstall()
 
-        for candidate in [Tier.preferred, .withoutGestureTypes, .enumeratedPointerTypes] {
+        // Test hook: BATON_FORCE_TAP_TIER=2 (or 3) pins the ladder to a single
+        // tier, so the fallback masks can be exercised on a machine where tier
+        // 1 works. See "Verifying the mask ladder" in the README.
+        var ladder: [Tier] = [.preferred, .withoutGestureTypes, .enumeratedPointerTypes]
+        if let raw = ProcessInfo.processInfo.environment["BATON_FORCE_TAP_TIER"],
+           let value = Int(raw), let forced = Tier(rawValue: value) {
+            if !quiet { Log.write("BATON_FORCE_TAP_TIER set — pinned to tier \(value)") }
+            ladder = [forced]
+        }
+
+        for candidate in ladder {
             let m = EventSuppressor.mask(for: candidate)
 
             guard !EventSuppressor.containsKeyboardTypes(m) else {

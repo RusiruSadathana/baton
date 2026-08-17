@@ -11,11 +11,6 @@ final class ActionDispatcher {
     private var preferences: PreferencesData
     private let haptics = NSHapticFeedbackManager.defaultPerformer
 
-    /// Set when an action was requested. Used by the permission watchdog to
-    /// notice gestures that produce nothing.
-    private(set) var lastDispatch: Date?
-    private(set) var lastAction: MediaAction?
-
     init(preferences: PreferencesData) {
         self.preferences = preferences
     }
@@ -29,9 +24,6 @@ final class ActionDispatcher {
         let action = preferences.bindings[gesture.rawValue] ?? gesture.defaultAction
         guard action != .none else { return }
 
-        lastDispatch = Date()
-        lastAction = action
-
         MediaKeyEmitter.post(action)
 
         if preferences.showFeedbackHUD {
@@ -42,12 +34,5 @@ final class ActionDispatcher {
         if preferences.hapticFeedback && !action.isContinuous {
             haptics.perform(.levelChange, performanceTime: .now)
         }
-    }
-
-    /// Used by Preferences to let the user confirm a binding without having to
-    /// perform the gesture.
-    func preview(_ action: MediaAction) {
-        guard action != .none else { return }
-        hud.show(action)
     }
 }
