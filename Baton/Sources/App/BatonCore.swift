@@ -60,9 +60,10 @@ final class BatonCore: ObservableObject {
             // main-queue work.
             DispatchQueue.main.async {
                 guard let self, !self.isPaused else { return }
+                let action = self.preferences.action(for: gesture)
                 self.dispatcher.perform(gesture)
-                self.lastGesture = gesture.displayName
-                    + " → " + self.preferences.action(for: gesture).displayName
+                self.lastGesture = gesture.displayName + " → " + action.displayName
+                Log.write("gesture \(gesture.rawValue) -> \(action.rawValue)")
             }
         }
 

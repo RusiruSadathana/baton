@@ -61,6 +61,13 @@ final class GestureRecognizer {
     // MARK: - Gesture state (touch thread only)
 
     private var isTracking = false
+    /// Set when a fourth finger lands. Baton's gestures are three-finger
+    /// gestures and nothing else — four and five finger swipes belong to
+    /// macOS, and are in fact where Baton asks the user to move the native
+    /// ones. So once a gesture has been contaminated it stays dead until every
+    /// finger has left the trackpad, rather than resuming as the extra fingers
+    /// lift back through three.
+    private var blockedUntilRelease = false
     private var startX = 0.0
     private var startY = 0.0
     private var startTime = 0.0
@@ -76,6 +83,7 @@ final class GestureRecognizer {
     func reset() {
         isTracking = false
         axis = nil
+        blockedUntilRelease = false
         BatonSetFingerCount(0)
     }
 
@@ -83,10 +91,23 @@ final class GestureRecognizer {
         let now = Double(BatonNowNanos()) / 1_000_000_000.0
         let t = tuning()
 
-        guard frame.touchingCount >= 3 else {
-            if isTracking { finishGesture(at: now, tuning: t) }
+        if frame.touchingCount > 3 {
+            if isTracking { abortGesture() }
+            blockedUntilRelease = true
             return
         }
+
+        if frame.touchingCount < 3 {
+            if isTracking { finishGesture(at: now, tuning: t) }
+            // Cleared at one finger rather than zero. A frame with no contacts
+            // at all is not guaranteed to arrive, and if it did not, Baton
+            // would stay dead until relaunch after a single four-finger swipe.
+            if frame.touchingCount <= 1 { blockedUntilRelease = false }
+            return
+        }
+
+        // Exactly three fingers from here down.
+        guard !blockedUntilRelease else { return }
 
         if !isTracking {
             isTracking = true
@@ -137,6 +158,20 @@ final class GestureRecognizer {
 
     // MARK: -
 
+    /// Abandon the gesture without producing anything. The momentum window is
+    /// still armed, because suppression was live for the frames where exactly
+    /// three fingers were down and macOS will keep sending momentum for them.
+    private func abortGesture() {
+        isTracking = false
+        axis = nil
+        armMomentumWindow()
+    }
+
+    private func armMomentumWindow() {
+        BatonSetMomentumDeadline(
+            BatonNowNanos() &+ UInt64(GestureRecognizer.momentumSwallowWindow * 1_000_000_000))
+    }
+
     private func finishGesture(at now: Double, tuning t: Tuning) {
         let wasSwipe = axis != nil
         let duration = now - startTime
@@ -146,8 +181,7 @@ final class GestureRecognizer {
 
         // Momentum scroll outlives the fingers. Arm the window on the way out
         // of every three-finger gesture, swipe or not.
-        BatonSetMomentumDeadline(
-            BatonNowNanos() &+ UInt64(GestureRecognizer.momentumSwallowWindow * 1_000_000_000))
+        armMomentumWindow()
 
         if !wasSwipe {
             if duration <= t.tapMaxDuration && maxDisplacement <= t.tapMovementSlop {

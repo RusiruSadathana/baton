@@ -52,7 +52,12 @@ private func batonEventTapCallback(proxy: CGEventTapProxy,
     // enabled for the app's lifetime — enabling it per gesture leaks the first
     // scroll event of every swipe — so this branch is taken for essentially
     // every event the machine produces. One relaxed atomic read.
-    if fingers < 3 {
+    //
+    // Exactly three, never "three or more": four- and five-finger gestures
+    // belong to macOS, and are where Baton asks the user to move the native
+    // ones. Swallowing events at four fingers would break the gestures Baton
+    // itself told them to relocate.
+    if fingers != 3 {
         if raw == CGEventType.scrollWheel.rawValue {
             // Momentum scroll outlives the gesture. Swallow only events that
             // are actually in a momentum phase, so a deliberate two-finger
