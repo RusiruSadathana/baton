@@ -14,7 +14,13 @@ controls. macOS doesn't. Baton fills exactly that gap, and nothing else.
 | Three-finger swipe down | Volume down |
 
 All five are remappable to any of Play/Pause, Next Track, Previous Track, Volume
-Up, Volume Down, Mute, or None.
+Up, Volume Down, Mute, or None, and there is an **Invert vertical swipes** toggle
+if you want up to mean quieter.
+
+Horizontal swipes are discrete — exactly one track skip per physical swipe,
+never a second on the return motion. Vertical swipes are continuous — one volume
+step per increment of travel, so a short swipe nudges and a long one sweeps. A
+diagonal swipe locks to one axis and can never fire both.
 
 It works with whatever currently holds media focus — Music, Spotify, a YouTube
 tab, a podcast app — because it posts the same system events a real media key
@@ -88,6 +94,11 @@ only suppresses while exactly three are down. Four- and five-finger gestures are
 left entirely alone — which they have to be, since four fingers is where this
 page just asked you to put them. If a fourth finger joins a swipe in progress,
 Baton abandons that gesture rather than firing something you didn't mean.
+
+Relatedly, one physical placement of three fingers produces at most one discrete
+gesture. Fingers are not perfectly synchronous, and during a fast swipe the
+third one often reads as briefly lifted; without that rule the tail of a swipe
+gets treated as a fresh gesture and a track skip also fires play/pause.
 
 Mission Control and App Exposé are gated by the Dock as well as by the trackpad,
 and the Dock only re-reads the setting when it restarts — log out and back in if
