@@ -46,7 +46,7 @@ Baton lives in the menu bar, has no Dock icon, and asks for one permission.
 
 You will see this on first launch, and it does not mean anything is wrong.
 Baton has no paid Apple Developer certificate behind it, so it is signed with a
-plain ad-hoc signature and is not notarized. macOS shows this warning for every
+self-signed certificate and is not notarized. macOS shows this warning for every
 app in that position regardless of what the app does. Nothing is damaged.
 
 * Try to open Baton once and dismiss the warning.
@@ -170,9 +170,11 @@ reuses the same stale entry.
 
 ### 1. Gestures stopped working after I updated Baton
 
-The most common report by a wide margin, and it is the stale-grant problem
-above. Open Baton's menu and choose **Repair Permissions**. The System Settings
-checkbox looking correct is not evidence that it is — after an update, it isn't.
+Releases are signed with a stable identity, so this should not happen — but it
+will if you are coming from an early ad-hoc build, if the signing certificate
+was rotated, or if you build from source yourself. Open Baton's menu and choose
+**Repair Permissions**. The System Settings checkbox looking correct is not
+evidence that it is; when the identity has moved, it isn't.
 
 ### 2. Swipes do nothing (taps might still work)
 
