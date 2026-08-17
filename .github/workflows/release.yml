@@ -124,10 +124,14 @@ jobs:
       - name: Checksum
         id: checksum
         run: |
-          DMG="build/Baton-${{ steps.version.outputs.version }}.dmg"
-          test -f "$DMG"
-          shasum -a 256 "$DMG" | tee "$DMG.sha256"
-          echo "sha256=$(shasum -a 256 "$DMG" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          NAME="Baton-${{ steps.version.outputs.version }}.dmg"
+          test -f "build/$NAME"
+          # Generated from inside build/ so the file records a bare filename.
+          # With a path in it, `shasum -a 256 -c` cannot verify a downloaded
+          # DMG sitting in the user's Downloads folder, which is the only place
+          # this file is ever used.
+          ( cd build && shasum -a 256 "$NAME" | tee "$NAME.sha256" )
+          echo "sha256=$(shasum -a 256 "build/$NAME" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Write the release notes
         run: |
