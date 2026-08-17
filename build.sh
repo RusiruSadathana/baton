@@ -100,28 +100,74 @@ fi
 # ---------------------------------------------------------------------------
 # Signing.
 #
-# Ad-hoc by design. There is no paid Apple Developer account behind Baton, so
-# if a Developer ID certificate happens to be in the keychain it is used, and
-# otherwise the build falls back to `--sign -`. A missing certificate is not an
-# error and there is no notarization step; the consequence — macOS treating
-# each release as a different app for privacy purposes — is handled inside the
-# app by the Repair Permissions flow.
+# Three tiers, best first. A missing certificate is never an error and there is
+# no notarization step at any tier.
+#
+#   1. Developer ID, if one happens to be in the keychain.
+#   2. Baton's own self-signed certificate, if it has been created — see
+#      scripts/make-signing-cert.sh.
+#   3. Ad-hoc.
+#
+# The difference between 2 and 3 is the one users feel. An ad-hoc signature has
+# no certificate, so the designated requirement macOS records is the binary's
+# own hash, and every release is a different app as far as privacy permissions
+# are concerned — Accessibility silently stops working after each update.
+# Signing with any certificate moves the requirement onto the certificate, so
+# the identity is stable across rebuilds and the grant survives.
+#
+# Neither tier 2 nor tier 3 satisfies Gatekeeper: both still need "Open Anyway"
+# on first launch, because neither is notarized.
 # ---------------------------------------------------------------------------
-IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null \
+SIGN_TIER=""
+IDENTITY=""
+KEYCHAIN_ARGS=()
+[ -n "${BATON_SIGN_KEYCHAIN:-}" ] && KEYCHAIN_ARGS=(--keychain "$BATON_SIGN_KEYCHAIN")
+
+STABLE_CERT_NAME="${BATON_CERT_NAME:-Baton Self-Signed}"
+DEV_ID=$(security find-identity -v -p codesigning 2>/dev/null \
 	| grep "Developer ID Application" | head -n1 | awk -F'"' '{print $2}' || true)
 
-if [ -n "$IDENTITY" ]; then
-	echo "==> Signing with: $IDENTITY"
-	codesign --force --deep --options runtime --timestamp \
-		--entitlements Baton/Baton.entitlements \
-		--sign "$IDENTITY" "$APP"
+if [ -n "${BATON_SIGN_KEYCHAIN:-}" ]; then
+	AVAILABLE=$(security find-identity -p codesigning "$BATON_SIGN_KEYCHAIN" 2>/dev/null || true)
 else
-	echo "==> No Developer ID certificate in the keychain; signing ad-hoc."
-	codesign --force --deep \
-		--entitlements Baton/Baton.entitlements \
-		--sign - "$APP"
+	AVAILABLE=$(security find-identity -p codesigning 2>/dev/null || true)
 fi
+
+if [ -n "${BATON_SIGN_IDENTITY:-}" ]; then
+	IDENTITY="$BATON_SIGN_IDENTITY"; SIGN_TIER="explicit"
+elif [ -n "$DEV_ID" ]; then
+	IDENTITY="$DEV_ID"; SIGN_TIER="developer-id"
+elif printf '%s' "$AVAILABLE" | grep -q "$STABLE_CERT_NAME"; then
+	IDENTITY="$STABLE_CERT_NAME"; SIGN_TIER="stable"
+fi
+
+case "$SIGN_TIER" in
+	developer-id)
+		echo "==> Signing with Developer ID: $IDENTITY"
+		codesign --force --deep --options runtime --timestamp \
+			--entitlements Baton/Baton.entitlements \
+			"${KEYCHAIN_ARGS[@]}" --sign "$IDENTITY" "$APP"
+		;;
+	explicit|stable)
+		echo "==> Signing with stable identity: $IDENTITY"
+		# No hardened runtime and no timestamp: the runtime hardening is only
+		# meaningful alongside notarization, and the timestamp server is Apple's.
+		codesign --force --deep --timestamp=none \
+			--entitlements Baton/Baton.entitlements \
+			"${KEYCHAIN_ARGS[@]}" --sign "$IDENTITY" "$APP"
+		;;
+	*)
+		echo "==> No signing certificate found; signing ad-hoc."
+		echo "    Run ./scripts/make-signing-cert.sh to get an identity that"
+		echo "    survives updates, so users need not re-grant Accessibility."
+		codesign --force --deep \
+			--entitlements Baton/Baton.entitlements \
+			--sign - "$APP"
+		;;
+esac
 codesign --verify --verbose=2 "$APP" 2>&1 | sed 's/^/    /'
+echo "    designated requirement:"
+codesign -d -r- "$APP" 2>&1 | grep designated | sed 's/^/      /'
 
 echo "==> Built $APP"
 

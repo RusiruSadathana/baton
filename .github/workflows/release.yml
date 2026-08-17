@@ -6,12 +6,14 @@ name: Release
 # who is suspicious of an app that asks for Accessibility check that the
 # download corresponds to code they can read.
 #
-# No certificate and no secret is involved. build.sh looks for a Developer ID
-# certificate in the local keychain and finds none on a runner, so the release
-# is signed ad-hoc, exactly like a local build. The consequence — macOS
-# treating each release as a different app — is handled inside the app by the
-# Repair Permissions flow. GITHUB_TOKEN below is issued by Actions for this run
-# and is only used to create the release.
+# Signing is optional and off unless BATON_CERT_P12 / BATON_CERT_PASSWORD are
+# set as repository secrets. With them, every release carries the same
+# designated requirement, so a user's Accessibility grant survives the update.
+# Without them the release is ad-hoc signed and still works — users just
+# re-grant each time. Either way there is no notarization and no Apple account.
+#
+# github.token below is issued by Actions for this run and is only used to
+# create the release.
 
 on:
   push:
@@ -59,10 +61,56 @@ jobs:
             "Set :CFBundleVersion ${{ github.run_number }}" \
             Baton/Info.plist
 
+      # Optional, and absent by default. With the two secrets set, releases are
+      # signed with Baton's own self-signed certificate, which gives every
+      # release the same designated requirement and so lets a user's
+      # Accessibility grant survive the update. Without them the build is
+      # ad-hoc signed and still works — users just re-grant after each update.
+      #
+      # Deliberately not in ci.yml: pull request builds have no business
+      # touching a signing key.
+      - name: Import the signing certificate, if one is configured
+        env:
+          CERT_P12: ${{ secrets.BATON_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.BATON_CERT_PASSWORD }}
+        run: |
+          if [ -z "${CERT_P12}" ]; then
+            echo "No BATON_CERT_P12 secret; this release will be ad-hoc signed."
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/baton-signing.keychain"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
+          echo "${CERT_P12}" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" \
+            -P "${CERT_PASSWORD}" -T /usr/bin/codesign -A
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+
+          rm -f "$RUNNER_TEMP/cert.p12"
+          echo "BATON_SIGN_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+          echo "Signing certificate imported."
+
       - name: Build the app and DMG
         env:
           BATON_STRICT: "1"
         run: ./build.sh --dmg
+
+      - name: Record the designated requirement
+        # Printed into the log so anyone can check that a release carries the
+        # identity they expect, and notice if it ever changes.
+        run: codesign -d -r- build/Baton.app 2>&1 | grep designated
+
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          if [ -n "${BATON_SIGN_KEYCHAIN:-}" ]; then
+            security delete-keychain "$BATON_SIGN_KEYCHAIN" || true
+          fi
 
       - name: Verify what we are about to publish
         run: |
@@ -89,9 +137,9 @@ jobs:
           Three-finger trackpad gestures for music control on macOS.
 
           **After updating, if gestures stop responding, open Baton's menu and choose Repair Permissions.**
-          Baton is ad-hoc signed, so every release has a different code signature and macOS
-          keeps the old Accessibility grant while still showing the checkbox as ticked.
-          Repair Permissions fixes it in one click.
+          Releases are signed with a stable identity so your Accessibility grant should carry
+          over, but if you are coming from an older ad-hoc build it will not, and Repair
+          Permissions fixes it in one click.
 
           ### Installing
 
@@ -106,12 +154,16 @@ jobs:
           ### Verifying this build
 
           This DMG was built by GitHub Actions from the tagged source in this repository —
-          see `.github/workflows/release.yml`. No certificate or secret is involved: the build
-          is signed ad-hoc, exactly as a local `./build.sh --dmg` would sign it.
+          see `.github/workflows/release.yml`. It is not notarized and there is no Apple
+          Developer account behind it; the signing certificate is self-signed, and exists
+          only so that the app keeps the same identity between releases.
 
           ```
           SHA-256  ${{ steps.checksum.outputs.sha256 }}
           ```
+
+          The designated requirement this build was signed with is printed in the build log
+          for this release, so you can check it matches previous releases.
           NOTES
 
       # The GitHub CLI is preinstalled on the runner, so publishing pulls in no

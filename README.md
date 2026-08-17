@@ -118,15 +118,45 @@ find out why. Baton points; you decide.
 
 ## Updating Baton
 
-Baton is ad-hoc signed, which means every release has a different code
-signature. macOS ties permission grants to the signature, so after an update it
-treats Baton as a different application: **Accessibility silently stops working
-while System Settings still shows the checkbox as ticked.**
+Your Accessibility grant should survive updates. Getting that right without a
+paid Apple Developer account took a little care, and it is worth explaining,
+because most unsigned Mac apps get it wrong.
 
-This is the single most confusing thing Baton can do, so there is a one-click
-cure. Open Baton's menu and choose **Repair Permissions**. It resets Baton's
-Accessibility entry, asks for it again, and relaunches — the fresh grant does
-not take effect inside a process that was already running when it was made.
+macOS ties a privacy permission to an app's *designated requirement*. For an
+ad-hoc signed app there is no certificate to point at, so the requirement is the
+binary's own hash:
+
+```
+designated => cdhash H"c319f1..." or cdhash H"079b68..."
+```
+
+Change one byte and that is a different app as far as privacy is concerned:
+Accessibility silently stops working after every update, while System Settings
+still shows the checkbox ticked. It is the most confusing failure an app like
+this can produce.
+
+Signing with a certificate — **any** certificate, including a self-signed one
+that costs nothing — moves the requirement onto the certificate instead:
+
+```
+designated => identifier "com.baton.Baton" and certificate root = H"bb7736..."
+```
+
+No binary hash. That is stable across rebuilds, so the grant survives. Releases
+are signed this way; see [Signing](#signing) below.
+
+This does **not** get past Gatekeeper — a self-signed certificate is not trusted
+by Apple and these builds are not notarized, so a new install still needs
+"Open Anyway". It fixes the re-granting, which is the part people actually hit.
+
+### If gestures do stop after an update
+
+It should be rare now, but it can still happen — if you previously ran an
+ad-hoc build, if the signing certificate is ever rotated, or if you build from
+source yourself (your build has your identity, not the release's). Open Baton's
+menu and choose **Repair Permissions**. It resets Baton's Accessibility entry,
+asks for it again, and relaunches — a fresh grant does not take effect inside a
+process that was already running when it was made.
 
 If `tccutil` is blocked on your machine, the same panel gives the manual route:
 in **System Settings → Privacy & Security → Accessibility**, select Baton, click
@@ -236,9 +266,32 @@ manifest; `build.sh` drives `swiftc` and `clang` directly.
 ./build.sh --run    # build, then launch
 ```
 
-`build.sh` signs with a Developer ID certificate if one happens to be in your
-keychain, and otherwise falls back to ad-hoc `--sign -`. A missing certificate
-is not an error.
+### Signing
+
+`build.sh` picks the best of three, and a missing certificate is never an error:
+
+1. **Developer ID**, if one happens to be in your keychain. Nobody here has one.
+2. **Baton's own self-signed certificate**, if it has been created. This is what
+   releases use, and it is what makes a permission grant survive an update.
+3. **Ad-hoc** (`--sign -`) otherwise, which builds and runs fine but gives every
+   build a different identity.
+
+To create the certificate once, on your own machine:
+
+```bash
+./scripts/make-signing-cert.sh
+```
+
+It generates a self-signed code signing certificate with `openssl`, imports it
+into your login keychain, and prints the two values GitHub Actions needs to sign
+releases with the same identity. `build.sh` finds it automatically from then on;
+every build prints the designated requirement it produced, so you can see at a
+glance which tier you got.
+
+Keep the `.p12` and its password out of the repository. Anyone holding both can
+produce a build that inherits your users' Accessibility grants — though they
+still cannot get past Gatekeeper with it, so a user would have to deliberately
+"Open Anyway" a build they did not download from you.
 
 ### Continuous integration
 
@@ -262,13 +315,25 @@ Building the released binary in CI from tagged source is the point: it lets
 somebody who is reasonably suspicious of an app that asks for Accessibility
 check that the download corresponds to code they can read.
 
-**On signing.** There is no paid Apple Developer account behind Baton, so there
-is nothing to keep in a secret. A GitHub runner's keychain is empty, so CI
-always takes the ad-hoc branch — releases are signed exactly as your own
-`./build.sh --dmg` would sign them. There is no notarization step. The cost of
-this is the stale-grant problem described under
-[Updating Baton](#updating-baton), which is why the Repair Permissions flow
-exists.
+**On secrets.** `ci.yml` uses none, deliberately — a pull request build has no
+business touching a signing key. `release.yml` uses two, and only if you choose
+to set them:
+
+| Secret | Purpose |
+|---|---|
+| `BATON_CERT_P12` | base64 of the signing certificate |
+| `BATON_CERT_PASSWORD` | its export password |
+
+With them set, the release is signed with the same identity every time, so users
+keep their Accessibility grant across updates. Without them the release is
+ad-hoc signed and still works — users simply re-grant after each update.
+`./scripts/make-signing-cert.sh` prints both values. The certificate is imported
+into a temporary keychain that is deleted at the end of the run, whether or not
+the build succeeded, and the resulting designated requirement is printed into
+the build log so a release carrying an unexpected identity is visible.
+
+There is no notarization step at any tier, because there is no paid Apple
+Developer account behind Baton.
 
 ### The icon
 
