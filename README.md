@@ -83,6 +83,12 @@ acts on them, so both fire until you move them out of the way. Under
 Baton's **Setup Guide** (in the menu bar) shows this as a checklist and detects
 which of them are still on three fingers, so you can see what is left to do.
 
+Baton acts on **exactly three fingers**, never three or more, and its event tap
+only suppresses while exactly three are down. Four- and five-finger gestures are
+left entirely alone — which they have to be, since four fingers is where this
+page just asked you to put them. If a fourth finger joins a swipe in progress,
+Baton abandons that gesture rather than firing something you didn't mean.
+
 Mission Control and App Exposé are gated by the Dock as well as by the trackpad,
 and the Dock only re-reads the setting when it restarts — log out and back in if
 a vertical swipe still opens them.
@@ -172,9 +178,10 @@ verifiable, so here is exactly where to look.
 - **The event tap never observes keyboard input.** Its mask contains scroll,
   gesture and pointer event types only. The three masks are defined in
   [`Baton/Sources/Actions/EventSuppressor.swift`](Baton/Sources/Actions/EventSuppressor.swift)
-  at **lines 132–153** (`mask(for:)`), and the guard that refuses to create a
+  in `mask(for:)` (around **line 139**), and the guard that refuses to create a
   tap from any mask carrying `keyDown`, `keyUp`, `flagsChanged` or
-  `CGEventMask.max` is at **line 158** (`containsKeyboardTypes`). Reading those
+  `CGEventMask.max` is `containsKeyboardTypes` just below it (around
+  **line 165**). Reading those
   two functions is the whole audit. `CGEventMask.max` is never used, at any
   fallback tier. The release workflow fails the build if a keyboard event type
   appears outside that guard.

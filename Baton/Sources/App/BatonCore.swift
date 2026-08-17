@@ -99,7 +99,7 @@ final class BatonCore: ObservableObject {
     /// granted Accessibility.
     @discardableResult
     func installTap(quiet: Bool = false) -> Bool {
-        let created = suppressor.install()
+        let created = suppressor.install(quiet: quiet)
         if !quiet || created != lastTapInstallSucceeded {
             Log.write("event tap installed: \(created), tier: "
                       + (suppressor.tier.map(String.init(describing:)) ?? "none"))

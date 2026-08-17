@@ -173,8 +173,12 @@ final class EventSuppressor {
     // MARK: - Lifecycle
 
     /// Returns true when a tap was created at some tier.
+    ///
+    /// `quiet` is used by the periodic retry that runs while Accessibility has
+    /// not been granted, which would otherwise print the whole ladder every
+    /// few seconds for as long as the app is open.
     @discardableResult
-    func install() -> Bool {
+    func install(quiet: Bool = false) -> Bool {
         uninstall()
 
         for candidate in [Tier.preferred, .withoutGestureTypes, .enumeratedPointerTypes] {
@@ -193,7 +197,7 @@ final class EventSuppressor {
                                                eventsOfInterest: m,
                                                callback: batonEventTapCallback,
                                                userInfo: nil) else {
-                Log.write("event tap tier \(candidate.rawValue) returned nil, trying next")
+                if !quiet { Log.write("event tap tier \(candidate.rawValue) returned nil, trying next") }
                 continue
             }
 
@@ -206,7 +210,7 @@ final class EventSuppressor {
             return true
         }
 
-        Log.write("no event tap could be created at any tier")
+        if !quiet { Log.write("no event tap could be created at any tier") }
         tier = nil
         return false
     }
