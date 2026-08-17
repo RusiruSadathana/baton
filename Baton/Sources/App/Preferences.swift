@@ -10,6 +10,7 @@ struct PreferencesData: Codable, Equatable {
     var tapMaxDuration: Double        /// seconds
     var tapMovementSlop: Double       /// normalized units
     var skipDebounce: Double          /// seconds between discrete actions
+    var invertVerticalSwipes: Bool
     var freezePointerDuringGestures: Bool
     var suppressUnderlyingScroll: Bool
     var showFeedbackHUD: Bool
@@ -27,6 +28,7 @@ struct PreferencesData: Codable, Equatable {
         tapMaxDuration: 0.30,
         tapMovementSlop: 0.02,
         skipDebounce: 0.30,
+        invertVerticalSwipes: false,
         freezePointerDuringGestures: true,
         suppressUnderlyingScroll: true,
         showFeedbackHUD: true,
@@ -36,6 +38,67 @@ struct PreferencesData: Codable, Equatable {
         verboseLogging: false,
         hasCompletedOnboarding: false
     )
+
+    /// Decoded field by field against the defaults rather than through the
+    /// synthesized initializer. A settings file written by an older Baton is
+    /// missing whatever was added since, and the synthesized decoder would
+    /// throw on the first absent key — quietly resetting every preference the
+    /// user had set. Anything unreadable falls back to its default alone.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = PreferencesData.defaults
+        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
+            ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback
+        }
+        bindings = value(.bindings, d.bindings)
+        swipeThreshold = value(.swipeThreshold, d.swipeThreshold)
+        volumeStepDistance = value(.volumeStepDistance, d.volumeStepDistance)
+        tapMaxDuration = value(.tapMaxDuration, d.tapMaxDuration)
+        tapMovementSlop = value(.tapMovementSlop, d.tapMovementSlop)
+        skipDebounce = value(.skipDebounce, d.skipDebounce)
+        invertVerticalSwipes = value(.invertVerticalSwipes, d.invertVerticalSwipes)
+        freezePointerDuringGestures = value(.freezePointerDuringGestures,
+                                            d.freezePointerDuringGestures)
+        suppressUnderlyingScroll = value(.suppressUnderlyingScroll, d.suppressUnderlyingScroll)
+        showFeedbackHUD = value(.showFeedbackHUD, d.showFeedbackHUD)
+        hapticFeedback = value(.hapticFeedback, d.hapticFeedback)
+        launchAtLogin = value(.launchAtLogin, d.launchAtLogin)
+        checkForUpdates = value(.checkForUpdates, d.checkForUpdates)
+        verboseLogging = value(.verboseLogging, d.verboseLogging)
+        hasCompletedOnboarding = value(.hasCompletedOnboarding, d.hasCompletedOnboarding)
+    }
+
+    init(bindings: [String: MediaAction],
+         swipeThreshold: Double,
+         volumeStepDistance: Double,
+         tapMaxDuration: Double,
+         tapMovementSlop: Double,
+         skipDebounce: Double,
+         invertVerticalSwipes: Bool,
+         freezePointerDuringGestures: Bool,
+         suppressUnderlyingScroll: Bool,
+         showFeedbackHUD: Bool,
+         hapticFeedback: Bool,
+         launchAtLogin: Bool,
+         checkForUpdates: Bool,
+         verboseLogging: Bool,
+         hasCompletedOnboarding: Bool) {
+        self.bindings = bindings
+        self.swipeThreshold = swipeThreshold
+        self.volumeStepDistance = volumeStepDistance
+        self.tapMaxDuration = tapMaxDuration
+        self.tapMovementSlop = tapMovementSlop
+        self.skipDebounce = skipDebounce
+        self.invertVerticalSwipes = invertVerticalSwipes
+        self.freezePointerDuringGestures = freezePointerDuringGestures
+        self.suppressUnderlyingScroll = suppressUnderlyingScroll
+        self.showFeedbackHUD = showFeedbackHUD
+        self.hapticFeedback = hapticFeedback
+        self.launchAtLogin = launchAtLogin
+        self.checkForUpdates = checkForUpdates
+        self.verboseLogging = verboseLogging
+        self.hasCompletedOnboarding = hasCompletedOnboarding
+    }
 }
 
 @MainActor

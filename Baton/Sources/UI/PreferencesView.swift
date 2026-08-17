@@ -123,6 +123,11 @@ private struct FeelTab: View {
 
                 Divider()
 
+                Toggle("Invert vertical swipes", isOn: $prefs.data.invertVerticalSwipes)
+                Text("Normally swiping up (away from you) raises the volume. "
+                     + "Turn this on if you want it the other way round.")
+                    .font(.caption).foregroundStyle(.secondary)
+
                 Toggle("Show a glyph when an action fires", isOn: $prefs.data.showFeedbackHUD)
                 Toggle("Haptic tap on recognition", isOn: $prefs.data.hapticFeedback)
 

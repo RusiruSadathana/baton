@@ -13,6 +13,7 @@ final class GestureRecognizer {
         var tapMaxDuration: Double
         var tapMovementSlop: Double
         var skipDebounce: Double
+        var invertVertical: Bool
 
         init(_ prefs: PreferencesData) {
             swipeThreshold = prefs.swipeThreshold
@@ -20,6 +21,7 @@ final class GestureRecognizer {
             tapMaxDuration = prefs.tapMaxDuration
             tapMovementSlop = prefs.tapMovementSlop
             skipDebounce = prefs.skipDebounce
+            invertVertical = prefs.invertVerticalSwipes
         }
     }
 
@@ -38,6 +40,9 @@ final class GestureRecognizer {
     private static let volumeMinimumInterval: Double = 0.030
     /// Momentum scroll keeps arriving after the fingers lift.
     private static let momentumSwallowWindow: Double = 0.6
+    /// How long a single lingering contact must persist before Baton accepts
+    /// that the hand has left and a new gesture may begin.
+    private static let releaseSettleTime: Double = 0.15
 
     private let tuningLock = NSLock()
     private var storedTuning: Tuning
@@ -76,6 +81,7 @@ final class GestureRecognizer {
     private var volumeAnchor = 0.0
     private var lastVolumeTime = 0.0
     private var lastDiscreteTime = 0.0
+    private var lowCountSince = 0.0
 
     /// Last thing recognized, for the diagnostics panel. Diagnostics only.
     private(set) var lastRecognized: Gesture?
@@ -94,19 +100,31 @@ final class GestureRecognizer {
         if frame.touchingCount > 3 {
             if isTracking { abortGesture() }
             blockedUntilRelease = true
+            lowCountSince = 0
             return
         }
 
         if frame.touchingCount < 3 {
             if isTracking { finishGesture(at: now, tuning: t) }
-            // Cleared at one finger rather than zero. A frame with no contacts
-            // at all is not guaranteed to arrive, and if it did not, Baton
-            // would stay dead until relaunch after a single four-finger swipe.
-            if frame.touchingCount <= 1 { blockedUntilRelease = false }
+            // The gate reopens when the hand has really left, not on the
+            // momentary dip that closed it. No contacts at all clears it
+            // immediately; a single lingering contact has to persist, so a
+            // flicker through 3 → 1 → 3 in the middle of a swipe cannot
+            // reopen it. Waiting for zero alone would be fragile — a frame
+            // with no contacts is not guaranteed to arrive.
+            if frame.touchingCount == 0 {
+                blockedUntilRelease = false
+                lowCountSince = 0
+            } else if lowCountSince == 0 {
+                lowCountSince = now
+            } else if now - lowCountSince > GestureRecognizer.releaseSettleTime {
+                blockedUntilRelease = false
+            }
             return
         }
 
         // Exactly three fingers from here down.
+        lowCountSince = 0
         guard !blockedUntilRelease else { return }
 
         if !isTracking {
@@ -135,7 +153,7 @@ final class GestureRecognizer {
             } else if ay >= t.swipeThreshold && ay > ax {
                 axis = .vertical
                 volumeAnchor = frame.centroidY
-                fireVolume(dy > 0 ? .swipeUp : .swipeDown, at: now)
+                fireVolume(verticalGesture(goingUp: dy > 0, t), at: now)
             }
             return
         }
@@ -150,7 +168,7 @@ final class GestureRecognizer {
         while abs(travelled) >= t.volumeStepDistance {
             let goingUp = travelled > 0
             guard now - lastVolumeTime >= GestureRecognizer.volumeMinimumInterval else { break }
-            fireVolume(goingUp ? .swipeUp : .swipeDown, at: now)
+            fireVolume(verticalGesture(goingUp: goingUp, t), at: now)
             volumeAnchor += goingUp ? t.volumeStepDistance : -t.volumeStepDistance
             travelled = frame.centroidY - volumeAnchor
         }
@@ -165,6 +183,14 @@ final class GestureRecognizer {
         isTracking = false
         axis = nil
         armMomentumWindow()
+    }
+
+    /// Which gesture an upward movement of the fingers means. Normally up is
+    /// up; "Invert vertical swipes" in Preferences flips it for people whose
+    /// mental model runs the other way.
+    private func verticalGesture(goingUp: Bool, _ t: Tuning) -> Gesture {
+        let up = t.invertVertical ? !goingUp : goingUp
+        return up ? .swipeUp : .swipeDown
     }
 
     private func armMomentumWindow() {
@@ -183,11 +209,19 @@ final class GestureRecognizer {
         // of every three-finger gesture, swipe or not.
         armMomentumWindow()
 
-        if !wasSwipe {
-            if duration <= t.tapMaxDuration && maxDisplacement <= t.tapMovementSlop {
-                fireDiscrete(.tap, at: now, tuning: t)
-                return
-            }
+        // One physical placement of three fingers produces at most one gesture.
+        //
+        // This is load-bearing, not tidiness. During a fast horizontal swipe
+        // the third finger frequently reads as lifted for a frame or two.
+        // Without this, the gesture ends (firing the skip, correctly), the
+        // count returns to three, a brand-new gesture starts, and the short
+        // almost-motionless tail of the same physical swipe satisfies every
+        // condition for a tap — so a track skip also fired play/pause.
+        blockedUntilRelease = true
+
+        if !wasSwipe && duration <= t.tapMaxDuration && maxDisplacement <= t.tapMovementSlop {
+            fireDiscrete(.tap, at: now, tuning: t)
+            return
         }
         onGestureEnded?()
     }
