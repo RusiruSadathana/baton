@@ -240,9 +240,35 @@ manifest; `build.sh` drives `swiftc` and `clang` directly.
 keychain, and otherwise falls back to ad-hoc `--sign -`. A missing certificate
 is not an error.
 
-Released DMGs are built by GitHub Actions from the tagged source
-([`.github/workflows/release.yml`](.github/workflows/release.yml)), so a
-download can be checked against code you can read.
+### Continuous integration
+
+Two workflows, and **neither one uses a secret or a signing certificate**.
+
+[`ci.yml`](.github/workflows/ci.yml) runs on every push and pull request. It
+checks the event tap mask first — a mask regression should fail in seconds, not
+after a full build — then builds the universal app with warnings promoted to
+errors (`BATON_STRICT=1`), and asserts the result is actually shippable: both
+architectures present, signature verifies, `LSUIElement` still true, icon
+present, and no entitlement beyond leaving the sandbox. The DMG is attached to
+the run as an artifact.
+
+[`release.yml`](.github/workflows/release.yml) runs on a `v*` tag. It stamps the
+version into Info.plist from the tag, builds, re-runs the same verification, and
+publishes a GitHub release with the DMG and its SHA-256. Publishing goes through
+the preinstalled `gh` CLI rather than a third-party action, so nothing sits
+between the tag and the download that isn't GitHub or this repository.
+
+Building the released binary in CI from tagged source is the point: it lets
+somebody who is reasonably suspicious of an app that asks for Accessibility
+check that the download corresponds to code they can read.
+
+**On signing.** There is no paid Apple Developer account behind Baton, so there
+is nothing to keep in a secret. A GitHub runner's keychain is empty, so CI
+always takes the ad-hoc branch — releases are signed exactly as your own
+`./build.sh --dmg` would sign them. There is no notarization step. The cost of
+this is the stale-grant problem described under
+[Updating Baton](#updating-baton), which is why the Repair Permissions flow
+exists.
 
 ### The icon
 

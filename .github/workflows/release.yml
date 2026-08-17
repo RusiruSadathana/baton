@@ -1,9 +1,17 @@
 name: Release
 
 # Tagged source in, DMG out, with nothing in between that isn't in this repo.
+#
 # Building the released binary in CI from a tag is deliberate: it lets anyone
 # who is suspicious of an app that asks for Accessibility check that the
 # download corresponds to code they can read.
+#
+# No certificate and no secret is involved. build.sh looks for a Developer ID
+# certificate in the local keychain and finds none on a runner, so the release
+# is signed ad-hoc, exactly like a local build. The consequence — macOS
+# treating each release as a different app — is handled inside the app by the
+# Repair Permissions flow. GITHUB_TOKEN below is issued by Actions for this run
+# and is only used to create the release.
 
 on:
   push:
@@ -19,8 +27,9 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    runs-on: macos-14
+  release:
+    name: Build and publish
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -31,9 +40,15 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             TAG="${{ github.event.inputs.tag }}"
           fi
-          VERSION="${TAG#v}"
+          case "$TAG" in
+            v*) ;;
+            *) echo "::error::Tag '$TAG' does not start with 'v'."; exit 1 ;;
+          esac
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Event tap mask carries no keyboard types
+        run: ./scripts/check-event-mask.sh
 
       - name: Stamp the version into Info.plist
         run: |
@@ -45,42 +60,69 @@ jobs:
             Baton/Info.plist
 
       - name: Build the app and DMG
+        env:
+          BATON_STRICT: "1"
         run: ./build.sh --dmg
 
-      - name: Check the event tap mask carries no keyboard types
-        # A build that could observe keystrokes must not be publishable.
-        run: ./scripts/check-event-mask.sh
+      - name: Verify what we are about to publish
+        run: |
+          lipo -info build/Baton.app/Contents/MacOS/Baton | grep -q 'arm64'
+          lipo -info build/Baton.app/Contents/MacOS/Baton | grep -q 'x86_64'
+          codesign --verify --deep --strict --verbose=2 build/Baton.app
+          plist=build/Baton.app/Contents/Info.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$plist")" = "true"
+          test -f build/Baton.app/Contents/Resources/AppIcon.icns
 
-      - name: Confirm the binary is universal
-        run: lipo -info build/Baton.app/Contents/MacOS/Baton
+      - name: Checksum
+        id: checksum
+        run: |
+          DMG="build/Baton-${{ steps.version.outputs.version }}.dmg"
+          test -f "$DMG"
+          shasum -a 256 "$DMG" | tee "$DMG.sha256"
+          echo "sha256=$(shasum -a 256 "$DMG" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
+      - name: Write the release notes
+        run: |
+          cat > RELEASE_NOTES.md <<'NOTES'
+          ## Baton ${{ steps.version.outputs.version }}
+
+          Three-finger trackpad gestures for music control on macOS.
+
+          **After updating, if gestures stop responding, open Baton's menu and choose Repair Permissions.**
+          Baton is ad-hoc signed, so every release has a different code signature and macOS
+          keeps the old Accessibility grant while still showing the checkbox as ticked.
+          Repair Permissions fixes it in one click.
+
+          ### Installing
+
+          Download the DMG, drag Baton to Applications, and open it. The first launch will be
+          blocked by Gatekeeper, because this build is not notarized — that is expected and the
+          app is not damaged. Open System Settings → Privacy & Security, find the line about
+          Baton, and click **Open Anyway**. On older systems, `xattr -cr /Applications/Baton.app`
+          does the same job.
+
+          Baton asks for Accessibility and nothing else.
+
+          ### Verifying this build
+
+          This DMG was built by GitHub Actions from the tagged source in this repository —
+          see `.github/workflows/release.yml`. No certificate or secret is involved: the build
+          is signed ad-hoc, exactly as a local `./build.sh --dmg` would sign it.
+
+          ```
+          SHA-256  ${{ steps.checksum.outputs.sha256 }}
+          ```
+          NOTES
+
+      # The GitHub CLI is preinstalled on the runner, so publishing pulls in no
+      # third-party action. One less thing between the tag and the download.
       - name: Publish the release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: Baton ${{ steps.version.outputs.version }}
-          files: build/Baton-${{ steps.version.outputs.version }}.dmg
-          body: |
-            ## Baton ${{ steps.version.outputs.version }}
-
-            Three-finger trackpad gestures for music control on macOS.
-
-            **After updating, if gestures stop responding, open Baton's menu and choose Repair Permissions.**
-            Baton is ad-hoc signed, so every release has a different code signature and macOS
-            keeps the old Accessibility grant while still showing the checkbox as ticked.
-            Repair Permissions fixes it in one click.
-
-            ### Installing
-
-            Download the DMG, drag Baton to Applications, and open it. The first launch will be
-            blocked by Gatekeeper, because this build is not notarized — that is expected and the
-            app is not damaged. Open System Settings → Privacy & Security, find the line about
-            Baton, and click **Open Anyway**. On older systems, `xattr -cr /Applications/Baton.app`
-            does the same job.
-
-            Baton asks for Accessibility and nothing else.
-
-            ### Verifying this build
-
-            This DMG was built by GitHub Actions from the tagged source in this repository —
-            see `.github/workflows/release.yml`.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          gh release create "${{ steps.version.outputs.tag }}" \
+            --title "Baton $VERSION" \
+            --notes-file RELEASE_NOTES.md \
+            "build/Baton-$VERSION.dmg" \
+            "build/Baton-$VERSION.dmg.sha256"

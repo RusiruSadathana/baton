@@ -31,6 +31,13 @@ for arg in "$@"; do
 	esac
 done
 
+# BATON_STRICT=1 turns compiler warnings into errors. CI sets it, so a warning
+# that creeps in fails the build there rather than accumulating unnoticed.
+STRICT_FLAGS=""
+if [ "${BATON_STRICT:-0}" = "1" ]; then
+	STRICT_FLAGS="-warnings-as-errors"
+fi
+
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Baton/Info.plist)
 echo "==> Building $APP_NAME $VERSION"
 
@@ -59,6 +66,7 @@ build_slice() {
 		-o "$BUILD/obj/$APP_NAME-$arch" \
 		-target "$target" -sdk "$SDK" \
 		-swift-version 5 \
+		$STRICT_FLAGS \
 		-O -whole-module-optimization \
 		-import-objc-header "$BRIDGING_HEADER" \
 		-I "$SRC/Multitouch/include" \

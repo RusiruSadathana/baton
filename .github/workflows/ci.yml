@@ -1,0 +1,77 @@
+name: CI
+
+# Runs on every push and pull request. Nothing here signs with a certificate
+# and nothing here reads a secret — see the Signing section of build.sh.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and check
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          swift --version
+          xcrun --show-sdk-path --sdk macosx
+
+      # The security property the whole app rests on. Runs first so a mask
+      # regression fails in seconds rather than after a full universal build.
+      - name: Event tap mask carries no keyboard types
+        run: ./scripts/check-event-mask.sh
+
+      - name: Build universal app
+        env:
+          BATON_STRICT: "1"
+        run: ./build.sh --dmg
+
+      - name: Binary is universal
+        run: |
+          lipo -info build/Baton.app/Contents/MacOS/Baton
+          lipo -info build/Baton.app/Contents/MacOS/Baton | grep -q 'arm64'
+          lipo -info build/Baton.app/Contents/MacOS/Baton | grep -q 'x86_64'
+
+      - name: Signature verifies
+        run: codesign --verify --deep --strict --verbose=2 build/Baton.app
+
+      - name: Bundle is shaped correctly
+        run: |
+          plist=build/Baton.app/Contents/Info.plist
+          # Menu bar only: a Dock icon here would mean LSUIElement was lost.
+          test "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$plist")" = "true"
+          test -f build/Baton.app/Contents/Resources/AppIcon.icns
+          test -x build/Baton.app/Contents/MacOS/Baton
+
+      - name: Baton asks for no entitlement beyond leaving the sandbox
+        # Accessibility is requested at runtime, not by entitlement. If an
+        # entitlement for automation, screen capture or anything else ever
+        # appears here, that is a change worth noticing in review.
+        run: |
+          codesign -d --entitlements :- build/Baton.app 2>/dev/null > entitlements.xml || true
+          cat entitlements.xml
+          if grep -qE 'apple-events|screen-capture|device\.camera|device\.microphone|files\.all' entitlements.xml; then
+            echo "::error::An unexpected entitlement is present."
+            exit 1
+          fi
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Baton-dmg-${{ github.sha }}
+          path: build/*.dmg
+          retention-days: 14
+          if-no-files-found: error
