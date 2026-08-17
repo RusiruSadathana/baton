@@ -165,6 +165,21 @@ case "$SIGN_TIER" in
 			--sign - "$APP"
 		;;
 esac
+# Never ship an unsigned bundle. codesign resolves an identity by name through
+# the keychain *search list*, so pointing --keychain at a keychain that is not
+# in that list (or is locked) finds the certificate during detection and then
+# fails to sign with it. Catch that here rather than producing a bundle that
+# looks built and is not signed at all.
+if ! codesign --verify --deep --strict "$APP" 2>/dev/null; then
+	echo "error: $APP did not end up signed." >&2
+	if [ -n "${BATON_SIGN_KEYCHAIN:-}" ]; then
+		echo "       BATON_SIGN_KEYCHAIN must be unlocked and in the keychain" >&2
+		echo "       search list — 'security unlock-keychain' and" >&2
+		echo "       'security list-keychains -d user -s ... <keychain>'." >&2
+	fi
+	exit 1
+fi
+
 codesign --verify --verbose=2 "$APP" 2>&1 | sed 's/^/    /'
 echo "    designated requirement:"
 codesign -d -r- "$APP" 2>&1 | grep designated | sed 's/^/      /'
