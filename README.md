@@ -1,10 +1,9 @@
-<img src="assets/icon-512.png" alt="" width="128" align="left" hspace="16" vspace="4">
-
-# Baton
+<h1>
+  <img src="assets/icon-512.png" alt="" width="128" valign="middle" hspace="16">
+  Baton
+</h1>
 
 **Three-finger trackpad gestures for music control on macOS.**
-
-<br clear="left">
 
 
 Windows Precision Touchpads let you bind three-finger gestures straight to media
